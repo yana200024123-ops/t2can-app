@@ -1,0 +1,61 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Scaffold iOS platform
+        run: |
+          flutter create --org com.t2can --project-name t2can_ota /tmp/shell
+          rm -rf ios
+          cp -R /tmp/shell/ios ./ios
+
+      - name: Add Bluetooth permissions
+        run: |
+          PLIST=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothAlwaysUsageDescription string 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSBluetoothAlwaysUsageDescription 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothPeripheralUsageDescription string 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSBluetoothPeripheralUsageDescription 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST"
+
+      - name: Set iOS deployment target
+        run: |
+          if grep -q "platform :ios" ios/Podfile; then
+            sed -i '' "s/.*platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+          else
+            printf "platform :ios, '13.0'\n%s" "$(cat ios/Podfile)" > ios/Podfile
+          fi
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build iOS (no code signing)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -r9 t2can_ota_unsigned.ipa Payload >/dev/null
+          ls -la t2can_ota_unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: t2can_ota_ipa
+          path: build/ios/iphoneos/t2can_ota_unsigned.ipa
+          if-no-files-found: error
