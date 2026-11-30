@@ -10,9 +10,11 @@ workflows:
     scripts:
       - name: Scaffold iOS platform
         script: |
-          flutter create --org com.t2can --project-name t2can_ota /tmp/shell
-          rm -rf ios
-          cp -R /tmp/shell/ios ./ios
+          cp pubspec.yaml /tmp/pubspec.bak
+          cp -R lib /tmp/lib.bak
+          flutter create --org com.t2can --project-name t2can_ota --platforms=ios .
+          cp /tmp/pubspec.bak pubspec.yaml
+          rm -rf lib && cp -R /tmp/lib.bak lib
       - name: Add Bluetooth permissions
         script: |
           PLIST=ios/Runner/Info.plist
