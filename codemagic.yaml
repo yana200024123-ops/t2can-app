@@ -1,0 +1,41 @@
+workflows:
+  ios-unsigned:
+    name: T2Can OTA iOS (unsigned)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Scaffold iOS platform
+        script: |
+          flutter create --org com.t2can --project-name t2can_ota /tmp/shell
+          rm -rf ios
+          cp -R /tmp/shell/ios ./ios
+      - name: Add Bluetooth permissions
+        script: |
+          PLIST=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothAlwaysUsageDescription string 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSBluetoothAlwaysUsageDescription 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSBluetoothPeripheralUsageDescription string 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST" || \
+          /usr/libexec/PlistBuddy -c "Set :NSBluetoothPeripheralUsageDescription 'T-2Can OTA uses Bluetooth to update the board firmware.'" "$PLIST"
+      - name: Set iOS deployment target
+        script: |
+          if grep -q "platform :ios" ios/Podfile; then
+            sed -i '' "s/.*platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+          else
+            printf "platform :ios, '13.0'\n%s" "$(cat ios/Podfile)" > ios/Podfile
+          fi
+      - name: Flutter pub get
+        script: flutter pub get
+      - name: Build unsigned iOS
+        script: flutter build ios --release --no-codesign
+      - name: Package IPA
+        script: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -r9 t2can_ota_unsigned.ipa Payload
+    artifacts:
+      - build/ios/iphoneos/*.ipa
